@@ -12,9 +12,9 @@ idna==3.10
     # via requests
 requests==2.34.2
     # via statsig-python-core
-statsig-python-core==0.23.0
+statsig-python-core==0.24.0
     # via -r feature-flag/requirements.in
-typing-extensions==4.15.0
+typing-extensions==4.16.0
     # via statsig-python-core
 urllib3==2.8.0
     # via requests

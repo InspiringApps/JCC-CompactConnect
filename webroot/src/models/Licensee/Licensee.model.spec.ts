@@ -25,7 +25,10 @@ import {
 import { MilitaryAffiliation } from '@models/MilitaryAffiliation/MilitaryAffiliation.model';
 import { AdverseAction } from '@models/AdverseAction/AdverseAction.model';
 import { Investigation } from '@models/Investigation/Investigation.model';
+import { LicenseHistoryItem } from '@models/LicenseHistoryItem/LicenseHistoryItem.model';
 import { State } from '@models/State/State.model';
+import { Application, ApplicationType, ApplicationStatus } from '@models/Application/Application.model';
+import { Authorization, AuthorizationStatus } from '@models/Authorization/Authorization.model';
 import i18n from '@/i18n';
 import moment from 'moment';
 
@@ -73,6 +76,8 @@ describe('Licensee model', () => {
         expect(licensee.militaryStatusNote).to.equal(null);
         expect(licensee.lastUpdated).to.equal(null);
         expect(licensee.status).to.equal(LicenseeStatus.INACTIVE);
+        expect(licensee.applications).to.matchPattern([]);
+        expect(licensee.authorizations).to.matchPattern([]);
 
         // Test methods
         expect(licensee.nameDisplay()).to.equal('');
@@ -102,6 +107,7 @@ describe('Licensee model', () => {
         expect(licensee.bestLicensePhoneNumberDisplay()).to.equal('');
         expect(licensee.purchaseEligibleLicenses()).to.matchPattern([]);
         expect(licensee.canPurchasePrivileges()).to.equal(false);
+        expect(licensee.history()).to.matchPattern([]);
         expect(licensee.hasEncumberedLicenses()).to.equal(false);
         expect(licensee.hasEncumberedPrivileges()).to.equal(false);
         expect(licensee.isEncumbered()).to.equal(false);
@@ -169,6 +175,8 @@ describe('Licensee model', () => {
             lastUpdated: '2020-01-01',
             status: LicenseeStatus.ACTIVE,
             eligibility: LicenseeEligibility.INELIGIBLE,
+            applications: [new Application()],
+            authorizations: [new Authorization()],
         };
         const licensee = new Licensee(data);
 
@@ -203,6 +211,10 @@ describe('Licensee model', () => {
         expect(licensee.militaryStatusNote).to.equal(data.militaryStatusNote);
         expect(licensee.lastUpdated).to.equal(data.lastUpdated);
         expect(licensee.status).to.equal(data.status);
+        expect(licensee.applications).to.be.an('array').with.length(1);
+        expect(licensee.applications[0]).to.be.an.instanceof(Application);
+        expect(licensee.authorizations).to.be.an('array').with.length(1);
+        expect(licensee.authorizations[0]).to.be.an.instanceof(Authorization);
 
         // Test methods
         expect(licensee.nameDisplay()).to.equal(`${data.firstName} ${data.lastName}`);
@@ -232,6 +244,7 @@ describe('Licensee model', () => {
         expect(licensee.bestLicensePhoneNumberDisplay()).to.equal('');
         expect(licensee.purchaseEligibleLicenses()).to.matchPattern([]);
         expect(licensee.canPurchasePrivileges()).to.equal(false);
+        expect(licensee.history()).to.matchPattern([]);
         expect(licensee.hasEncumberedLicenses()).to.equal(false);
         expect(licensee.hasEncumberedPrivileges()).to.equal(false);
         expect(licensee.isEncumbered()).to.equal(false);
@@ -468,6 +481,23 @@ describe('Licensee model', () => {
                     liftingUser: '1',
                 },
             ],
+            applications: [
+                {
+                    id: 'test-application-id',
+                    types: [ApplicationType.APIT],
+                    status: ApplicationStatus.STARTED,
+                },
+            ],
+            authorizations: [
+                {
+                    id: 'test-authorization-id',
+                    type: ApplicationType.APIT,
+                    status: AuthorizationStatus.ACTIVE,
+                    issueDate: moment().subtract(11, 'months').format(serverDatetimeFormat),
+                    renewalDate: null,
+                    expireDate: moment().add(1, 'month').format(serverDatetimeFormat),
+                },
+            ],
         };
         const licensee = LicenseeSerializer.fromServer(data);
 
@@ -481,6 +511,12 @@ describe('Licensee model', () => {
         expect(licensee.compactConnectEmail).to.equal(data.compactConnectRegisteredEmailAddress);
         expect(licensee.birthMonthDay).to.equal(data.birthMonthDay);
         expect(licensee.dob).to.equal(data.dateOfBirth);
+        expect(licensee.applications).to.be.an('array').with.length(1);
+        expect(licensee.applications[0]).to.be.an.instanceof(Application);
+        expect(licensee.applications[0].id).to.equal(data.applications[0].id);
+        expect(licensee.authorizations).to.be.an('array').with.length(1);
+        expect(licensee.authorizations[0]).to.be.an.instanceof(Authorization);
+        expect(licensee.authorizations[0].id).to.equal(data.authorizations[0].id);
         expect(licensee.ssnLastFour).to.equal(data.ssnLastFour);
         expect(licensee.cuid).to.equal(data.cuid);
         expect(licensee.licenseType).to.equal(data.licenseType);
@@ -492,8 +528,7 @@ describe('Licensee model', () => {
         expect(licensee.privilegeStates[0]).to.be.an.instanceof(State);
         expect(licensee.privileges).to.be.an('array').with.length(1);
         expect(licensee.privileges[0]).to.be.an.instanceof(License);
-        expect(licensee.adverseActions).to.be.an('array').with.length(1);
-        expect(licensee.adverseActions[0]).to.be.an.instanceof(AdverseAction);
+        expect(licensee.adverseActions).to.matchPattern([]);
         expect(licensee.lastUpdated).to.equal(data.dateOfUpdate);
         expect(licensee.militaryAffiliations).to.be.an('array').with.length(2);
         expect(licensee.militaryAffiliations[0]).to.be.an.instanceof(MilitaryAffiliation);
@@ -709,6 +744,7 @@ describe('Licensee model', () => {
         expect(licensee.bestHomeJurisdictionLicenseMailingAddress()).to.be.an.instanceof(Address);
         expect(licensee.purchaseEligibleLicenses()).to.matchPattern([]);
         expect(licensee.canPurchasePrivileges()).to.equal(false);
+        expect(licensee.history()).to.matchPattern([]);
         expect(licensee.hasEncumberedLicenses()).to.equal(false);
         expect(licensee.hasEncumberedPrivileges()).to.equal(false);
         expect(licensee.isEncumbered()).to.equal(false);
@@ -1294,14 +1330,43 @@ describe('Licensee model', () => {
 
         // Test hasEncumbranceLiftedWithinWaitPeriod method
         expect(licensee.hasEncumbranceLiftedWithinWaitPeriod()).to.equal(true);
+        expect(licensee.isPurchaseBlockedByEncumbranceWaitPeriod()).to.equal(true);
+        expect(licensee.isPurchaseBlockedByEncumbranceWaitPeriod(CompactType.ASLP)).to.equal(true);
+        expect(licensee.isPurchaseBlockedByEncumbranceWaitPeriod(CompactType.DIETITIANS)).to.equal(false);
     });
-    it('should create a Licensee with adverse actions built from license & privilege data', () => {
+    it('should allow dietitians to purchase privileges when an encumbrance was lifted within the wait period', () => {
+        const privilegeWithRecentLift = new License({
+            licenseNumber: 'privilege-with-recent-lift',
+            status: LicenseStatus.ACTIVE,
+        });
+        const homeLicense = new License({
+            status: LicenseStatus.ACTIVE,
+            eligibility: EligibilityStatus.ELIGIBLE,
+            issueState: new State({ abbrev: 'co' }),
+        });
+
+        privilegeWithRecentLift.isLatestLiftedEncumbranceWithinWaitPeriod = () => true;
+
+        const licensee = new Licensee({
+            homeJurisdiction: new State({ abbrev: 'co' }),
+            licenses: [homeLicense],
+            privileges: [privilegeWithRecentLift],
+        });
+
+        expect(licensee.canPurchasePrivileges()).to.equal(false);
+        expect(licensee.canPurchasePrivileges(CompactType.ASLP)).to.equal(false);
+        expect(licensee.canPurchasePrivileges(CompactType.OT)).to.equal(false);
+        expect(licensee.canPurchasePrivileges(CompactType.COUNSELING)).to.equal(false);
+        expect(licensee.canPurchasePrivileges(CompactType.DIETITIANS)).to.equal(true);
+    });
+    it('should keep nested license adverse actions for encumbrance checks without flattening to licensee', () => {
         const data = {
             providerId: 'test-id',
             licenseJurisdiction: 'co',
             currentHomeJurisdiction: 'co',
             licenseType: LicenseType.AUDIOLOGIST,
             licenseStatus: LicenseeStatus.ACTIVE,
+            adverseActions: [{ adverseActionId: 'test-licensee-adverseAction-id', jurisdiction: 'oh' }],
             licenses: [
                 {
                     providerId: 'test-id',
@@ -1356,148 +1421,15 @@ describe('Licensee model', () => {
             ],
         };
         const licensee = LicenseeSerializer.fromServer(data);
-        const serverLicenseAction = data.licenses[0].adverseActions[0];
-        const serverPrivilegeAction = data.privileges[0].adverseActions[0];
 
-        // Test field values; license adverse actions are listed ahead of privilege adverse actions
-        expect(licensee.adverseActions).to.be.an('array').with.length(2);
-        expect(licensee.adverseActions[0]).to.be.an.instanceof(AdverseAction);
-        expect(licensee.adverseActions[0].id).to.equal(serverLicenseAction.adverseActionId);
-        expect(licensee.adverseActions[0].state?.abbrev).to.equal(serverLicenseAction.jurisdiction);
-        expect(licensee.adverseActions[0].startDate).to.equal(serverLicenseAction.effectiveStartDate);
-        expect(licensee.adverseActions[0].endDate).to.equal(serverLicenseAction.effectiveLiftDate);
-        expect(licensee.adverseActions[1]).to.be.an.instanceof(AdverseAction);
-        expect(licensee.adverseActions[1].id).to.equal(serverPrivilegeAction.adverseActionId);
-        expect(licensee.adverseActions[1].state?.abbrev).to.equal(serverPrivilegeAction.jurisdiction);
-        expect(licensee.adverseActions[1].startDate).to.equal(serverPrivilegeAction.effectiveStartDate);
-        expect(licensee.adverseActions[1].endDate).to.equal(serverPrivilegeAction.effectiveLiftDate);
-
-        // Test methods
+        expect(licensee.adverseActions).to.matchPattern([]);
+        expect(licensee.licenses[0].adverseActions).to.be.an('array').with.length(1);
+        expect(licensee.licenses[0].adverseActions[0]).to.be.an.instanceof(AdverseAction);
+        expect(licensee.privileges[0].adverseActions).to.be.an('array').with.length(1);
+        expect(licensee.privileges[0].adverseActions[0]).to.be.an.instanceof(AdverseAction);
         expect(licensee.hasEncumberedLicenses()).to.equal(true);
         expect(licensee.hasEncumberedPrivileges()).to.equal(false);
         expect(licensee.isEncumbered()).to.equal(true);
-    });
-    it('should create a Licensee with adverse actions built from license data only', () => {
-        const data = {
-            providerId: 'test-id',
-            licenses: [
-                {
-                    providerId: 'test-id',
-                    type: 'license-home',
-                    jurisdiction: 'co',
-                    licenseType: LicenseType.AUDIOLOGIST,
-                    adverseActions: [{ adverseActionId: 'test-license-adverseAction-id', jurisdiction: 'co' }],
-                },
-            ],
-        };
-        const licensee = LicenseeSerializer.fromServer(data);
-
-        expect(licensee.adverseActions).to.be.an('array').with.length(1);
-        expect(licensee.adverseActions[0].id).to.equal('test-license-adverseAction-id');
-    });
-    it('should create a Licensee with adverse actions built from privilege data only', () => {
-        const data = {
-            providerId: 'test-id',
-            privileges: [
-                {
-                    providerId: 'test-id',
-                    type: 'privilege',
-                    jurisdiction: 'al',
-                    licenseType: LicenseType.AUDIOLOGIST,
-                    adverseActions: [{ adverseActionId: 'test-privilege-adverseAction-id', jurisdiction: 'al' }],
-                },
-            ],
-        };
-        const licensee = LicenseeSerializer.fromServer(data);
-
-        expect(licensee.adverseActions).to.be.an('array').with.length(1);
-        expect(licensee.adverseActions[0].id).to.equal('test-privilege-adverseAction-id');
-    });
-    it('should create a Licensee with adverse actions built from license & privilege data (null licensee level)', () => {
-        const data = {
-            providerId: 'test-id',
-            adverseActions: null,
-            licenses: [
-                {
-                    providerId: 'test-id',
-                    type: 'license-home',
-                    jurisdiction: 'co',
-                    licenseType: LicenseType.AUDIOLOGIST,
-                    adverseActions: [{ adverseActionId: 'test-license-adverseAction-id', jurisdiction: 'co' }],
-                },
-            ],
-            privileges: [
-                {
-                    providerId: 'test-id',
-                    type: 'privilege',
-                    jurisdiction: 'al',
-                    licenseType: LicenseType.AUDIOLOGIST,
-                    adverseActions: [{ adverseActionId: 'test-privilege-adverseAction-id', jurisdiction: 'al' }],
-                },
-            ],
-        };
-        const licensee = LicenseeSerializer.fromServer(data);
-
-        expect(licensee.adverseActions).to.be.an('array').with.length(2);
-        expect(licensee.adverseActions[0].id).to.equal('test-license-adverseAction-id');
-        expect(licensee.adverseActions[1].id).to.equal('test-privilege-adverseAction-id');
-    });
-    it('should create a Licensee with licensee-level adverse actions taking precedence over license & privilege data', () => {
-        const data = {
-            providerId: 'test-id',
-            adverseActions: [{ adverseActionId: 'test-licensee-adverseAction-id', jurisdiction: 'oh' }],
-            licenses: [
-                {
-                    providerId: 'test-id',
-                    type: 'license-home',
-                    jurisdiction: 'co',
-                    licenseType: LicenseType.AUDIOLOGIST,
-                    adverseActions: [{ adverseActionId: 'test-license-adverseAction-id', jurisdiction: 'co' }],
-                },
-            ],
-            privileges: [
-                {
-                    providerId: 'test-id',
-                    type: 'privilege',
-                    jurisdiction: 'al',
-                    licenseType: LicenseType.AUDIOLOGIST,
-                    adverseActions: [{ adverseActionId: 'test-privilege-adverseAction-id', jurisdiction: 'al' }],
-                },
-            ],
-        };
-        const licensee = LicenseeSerializer.fromServer(data);
-
-        expect(licensee.adverseActions).to.be.an('array').with.length(1);
-        expect(licensee.adverseActions[0].id).to.equal('test-licensee-adverseAction-id');
-        expect(licensee.licenses[0].adverseActions).to.be.an('array').with.length(1);
-        expect(licensee.privileges[0].adverseActions).to.be.an('array').with.length(1);
-    });
-    it('should create a Licensee with no adverse actions (empty licensee-level array)', () => {
-        const data = {
-            providerId: 'test-id',
-            adverseActions: [],
-            licenses: [
-                {
-                    providerId: 'test-id',
-                    type: 'license-home',
-                    jurisdiction: 'co',
-                    licenseType: LicenseType.AUDIOLOGIST,
-                    adverseActions: [{ adverseActionId: 'test-license-adverseAction-id', jurisdiction: 'co' }],
-                },
-            ],
-            privileges: [
-                {
-                    providerId: 'test-id',
-                    type: 'privilege',
-                    jurisdiction: 'al',
-                    licenseType: LicenseType.AUDIOLOGIST,
-                    adverseActions: [{ adverseActionId: 'test-privilege-adverseAction-id', jurisdiction: 'al' }],
-                },
-            ],
-        };
-        const licensee = LicenseeSerializer.fromServer(data);
-
-        expect(licensee.adverseActions).to.matchPattern([]);
     });
     it('should create a Licensee with no adverse actions (get-all response shape)', () => {
         const data = {
@@ -1508,6 +1440,117 @@ describe('Licensee model', () => {
         const licensee = LicenseeSerializer.fromServer(data);
 
         expect(licensee.adverseActions).to.matchPattern([]);
+    });
+    it('should create a Licensee with history built from license & privilege history', () => {
+        const data = {
+            providerId: 'test-id',
+            licenseJurisdiction: 'ne',
+            currentHomeJurisdiction: 'ne',
+            licenseType: LicenseType.AUDIOLOGIST,
+            licenseStatus: LicenseeStatus.ACTIVE,
+            licenses: [
+                {
+                    providerId: 'test-id',
+                    compact: CompactType.ASLP,
+                    type: 'license-home',
+                    jurisdiction: 'ne',
+                    licenseType: LicenseType.AUDIOLOGIST,
+                    licenseStatus: LicenseStatus.ACTIVE,
+                    compactEligibility: EligibilityStatus.ELIGIBLE,
+                    history: [
+                        {
+                            updateType: 'issuance',
+                            effectiveDate: '2021-03-15T00:00:00+00:00',
+                            createDate: '2021-03-15T00:00:00+00:00',
+                        },
+                        {
+                            updateType: 'encumbrance',
+                            effectiveDate: '2022-09-10',
+                            createDate: '2022-09-10T18:45:00+00:00',
+                            encumbranceType: 'required supervision',
+                            npdbCategories: [
+                                'Unsafe Practice or Substandard Care',
+                                'Misconduct or Abuse',
+                            ],
+                        },
+                        {
+                            updateType: 'liftingEncumbrance',
+                            effectiveDate: '2023-01-05',
+                            createDate: '2023-01-05T09:00:00+00:00',
+                        },
+                        {
+                            updateType: 'renewal',
+                            effectiveDate: '2023-03-15T00:00:00+00:00',
+                            createDate: '2023-03-15T00:00:00+00:00',
+                        },
+                    ],
+                },
+            ],
+            privilegeJurisdictions: ['tx'],
+            privileges: [
+                {
+                    providerId: 'test-id',
+                    compact: CompactType.ASLP,
+                    type: 'privilege',
+                    jurisdiction: 'tx',
+                    licenseType: LicenseType.AUDIOLOGIST,
+                    status: LicenseStatus.ACTIVE,
+                    history: [
+                        {
+                            updateType: 'issuance',
+                            effectiveDate: '2021-03-15T00:00:00+00:00',
+                            createDate: '2021-03-15T00:00:00+00:00',
+                        },
+                        {
+                            updateType: 'encumbrance',
+                            effectiveDate: '2023-05-20',
+                            createDate: '2023-05-20T11:00:00+00:00',
+                        },
+                    ],
+                },
+            ],
+        };
+        const licensee = LicenseeSerializer.fromServer(data);
+        const history = licensee.history();
+
+        expect(history).to.be.an('array').with.length(6);
+        expect(history[0]).to.be.an.instanceof(LicenseHistoryItem);
+        expect(history[0].updateType).to.equal('issuance');
+        expect(history[0].state.abbrev).to.equal('ne');
+        expect(history[1].updateType).to.equal('encumbrance');
+        expect(history[1].state.abbrev).to.equal('ne');
+        expect(history[1].encumbranceType).to.equal('required supervision');
+        expect(history[1].npdbTypeNames()).to.matchPattern([
+            'Unsafe Practice or Substandard Care',
+            'Misconduct or Abuse',
+        ]);
+        expect(history[2].updateType).to.equal('liftingEncumbrance');
+        expect(history[2].state.abbrev).to.equal('ne');
+        expect(history[3].updateType).to.equal('renewal');
+        expect(history[3].state.abbrev).to.equal('ne');
+        expect(history[4].updateType).to.equal('issuance');
+        expect(history[4].state.abbrev).to.equal('tx');
+        expect(history[5].updateType).to.equal('encumbrance');
+        expect(history[5].state.abbrev).to.equal('tx');
+    });
+    it('should return empty history when licenses and privileges are missing', () => {
+        const licensee = new Licensee();
+
+        licensee.licenses = null as any;
+        licensee.privileges = null as any;
+
+        expect(licensee.history()).to.matchPattern([]);
+    });
+    it('should return empty history entries when license and privilege history are missing', () => {
+        const licensee = new Licensee({
+            licenses: [new License()],
+            privileges: [new License({ isPrivilege: true })],
+        });
+
+        licensee.licenses[0].history = null as any;
+        licensee.privileges[0].history = null as any;
+
+        expect(licensee.history()).to.matchPattern([]);
     });
     it('should serialize a Licensee for transmission to server', () => {
         const licensee = LicenseeSerializer.fromServer({
